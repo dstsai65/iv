@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>汽車修理模擬器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 使用 Inter 字體以獲得乾淨的現代外觀 */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #121212; /* 深色背景 */
+            color: #E0E0E0; /* 淺色文字 */
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 20px;
+        }
+
+        .game-container {
+            background-color: #1E1E1E;
+            box-shadow: 0 10px 30px rgba(0, 255, 255, 0.2); /* 霓虹陰影 */
+            border-radius: 12px;
+            padding: 24px;
+            max-width: 900px;
+            width: 95%;
+            border: 2px solid #00FFFF; /* 邊框顏色 */
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* 遊戲資訊面板 */
+        .info-panel {
+            border-bottom: 2px solid #333;
+            padding-bottom: 15px;
+        }
+
+        /* 汽車繪圖區 */
+        .car-area {
+            position: relative;
+            background-color: #2D2D2D;
+            border: 1px solid #444;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 200px;
+            overflow: hidden;
+        }
+
+        /* 簡單的 CSS 汽車視覺化 */
+        .car-body {
+            position: relative;
+            width: 80%;
+            max-width: 600px;
+            height: 120px;
+            background: linear-gradient(to right, #666, #999);
+            border-radius: 20px 20px 10px 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.5);
+        }
+        .car-body::before { /* 駕駛艙 */
+            content: '';
+            position: absolute;
+            top: -30px;
+            left: 20%;
+            width: 60%;
+            height: 60px;
+            background: #444;
+            border-radius: 15px 15px 0 0;
+            border: 3px solid #333;
+        }
+
+        /* 零件熱區 (互動區) */
+        .part-hotspot {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background-color: rgba(255, 0, 0, 0.4); /* 預設紅色 (故障) */
+            transition: all 0.3s ease;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 10px;
+            font-weight: bold;
+            color: white;
+            z-index: 10;
+            box-shadow: 0 0 10px rgba(255, 0, 0, 0.7);
+            border: 2px solid red;
+        }
+
+        .part-hotspot:hover {
+            transform: scale(1.1);
+        }
+
+        .part-hotspot[data-status="fixed"] {
+            background-color: rgba(0, 255, 0, 0.4); /* 綠色 (已修復) */
+            border: 2px solid lime;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.7);
+        }
+
+        .part-hotspot[data-name="Engine"] { top: 30px; left: 10%; }
+        .part-hotspot[data-name="Brakes"] { top: 80px; left: 35%; }
+        .part-hotspot[data-name="Tires"] { bottom: -20px; left: 15%; width: 70px; height: 70px; border-radius: 0; background-color: transparent; border: none; }
+        .part-hotspot[data-name="Suspension"] { top: 80px; right: 10%; }
+
+        /* 輪胎的假裝繪圖 (為了在輪胎熱區內顯示) */
+        .tire-drawing {
+            width: 60px;
+            height: 60px;
+            background-color: #111;
+            border: 5px solid #222;
+            border-radius: 50%;
+            position: absolute;
+            bottom: -30px;
+            left: 15%;
+            z-index: 5; /* 在熱區下方 */
+        }
+        .tire-drawing.rear {
+            left: auto;
+            right: 15%;
+        }
+
+        /* 輪胎熱區需要移到輪胎繪圖的上方 */
+        .part-hotspot[data-name="Tires"] {
+            left: 10%;
+            bottom: -30px;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background-color: rgba(255, 165, 0, 0.5); /* 橙色用於可點擊區 */
+            border: 2px solid orange;
+        }
+        .part-hotspot[data-name="Tires"].rear {
+            left: auto;
+            right: 10%;
+        }
+
+        /* 控制台/日誌 */
+        .console {
+            background-color: #0D0D0D;
+            border: 1px solid #00FFFF;
+            border-radius: 8px;
+            height: 120px;
+            padding: 10px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            font-size: 14px;
+        }
+
+        .log-error { color: #FF6347; }
+        .log-success { color: #39FF14; }
+        .log-info { color: #00FFFF; }
+
+        /* 按鈕樣式 */
+        .action-button {
+            transition: all 0.2s;
+            background-color: #333;
+            color: #00FFFF;
+            border: 1px solid #00FFFF;
+            padding: 8px 15px;
+            border-radius: 6px;
+        }
+
+        .action-button:hover:not(:disabled) {
+            background-color: #00FFFF;
+            color: #121212;
+            box-shadow: 0 0 15px #00FFFF;
+        }
+
+        .action-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <h1 class="text-3xl font-bold text-center text-[#00FFFF] border-b pb-3 border-[#00FFFF]">
+            ⚙️ 汽車修理模擬器 2D
+        </h1>
+
+        <!-- 資訊面板 -->
+        <div class="info-panel flex justify-between items-center text-lg">
+            <div>
+                金錢: <span id="moneyDisplay" class="font-mono text-lime-400">$500</span>
+            </div>
+            <div>
+                狀態: <span id="statusDisplay" class="font-bold text-orange-400">等待新車</span>
+            </div>
+            <button onclick="loadNewCar()" class="action-button bg-green-700 hover:bg-green-600 text-white border-green-700 hover:border-green-600">
+                叫來下一輛車
+            </button>
+        </div>
+
+        <!-- 新增的客戶請求區塊 (LLM 產生內容) -->
+        <div class="job-request-panel p-4 bg-[#0D0D0D] border border-[#00FFFF] rounded-lg">
+            <h3 class="text-xl font-semibold text-lime-400 flex items-center mb-2">
+                客戶請求 ✨
+                <span id="loadingIndicator" class="ml-3 text-sm text-gray-400 hidden">正在生成客戶抱怨細節...</span>
+            </h3>
+            <p id="customerComplaint" class="italic text-gray-300">
+                請點擊「叫來下一輛車」來接收新的工作。
+            </p>
+        </div>
+        <!-- 汽車和零件互動區 -->
+        <div class="car-area">
+            <!-- 簡單的汽車視覺化 -->
+            <div class="car-body">
+                <!-- 輪胎繪圖 (前) -->
+                <div class="tire-drawing"></div>
+                <!-- 輪胎繪圖 (後) -->
+                <div class="tire-drawing rear"></div>
+
+                <!-- 零件熱區 (動態生成或靜態放置) -->
+                <!-- 引擎 -->
+                <div class="part-hotspot" data-name="Engine" onclick="handlePartClick('Engine')">
+                    引擎
+                </div>
+                <!-- 剎車 -->
+                <div class="part-hotspot" data-name="Brakes" onclick="handlePartClick('Brakes')">
+                    剎車
+                </div>
+                <!-- 輪胎 (前輪) -->
+                <div class="part-hotspot" data-name="Tires" onclick="handlePartClick('Tires')">
+                    輪胎
+                </div>
+                <!-- 避震器 -->
+                <div class="part-hotspot" data-name="Suspension" onclick="handlePartClick('Suspension')">
+                    避震
+                </div>
+
+                <!-- 為了視覺對稱性，新增一個後輪胎熱區，但邏輯上只處理一個 'Tires' 狀態 -->
+                <div class="part-hotspot rear" data-name="Tires-Rear" style="left: auto; right: 10%; bottom: -30px; width: 60px; height: 60px; border-radius: 50%; background-color: rgba(255, 165, 0, 0.5); border: 2px solid orange;">
+                    後輪
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 診斷和修理工具 -->
+        <div class="action-tools grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <h3 class="col-span-full text-xl font-semibold text-[#00FFFF] mb-2">選擇工具/操作:</h3>
+            <button id="toolDiagnose" class="action-button bg-blue-700 border-blue-700" onclick="setSelectedTool('Diagnose')">
+                📡 診斷儀
+            </button>
+            <button id="toolWrenchSet" class="action-button" onclick="setSelectedTool('Wrench Set')">
+                🔧 板手組
+            </button>
+            <button id="toolBrakeBleeder" class="action-button" onclick="setSelectedTool('Brake Bleeder')">
+                💉 剎車放氣器
+            </button>
+            <button id="toolSpringCompressor" class="action-button" onclick="setSelectedTool('Spring Compressor')">
+                🔩 彈簧壓縮機
+            </button>
+            <button id="toolJackLugWrench" class="action-button" onclick="setSelectedTool('Jack + Lug Wrench')">
+                🛞 千斤頂
+            </button>
+        </div>
+
+        <!-- 控制台/日誌 -->
+        <div>
+            <h3 class="text-xl font-semibold text-[#00FFFF] mb-2">修理日誌:</h3>
+            <div id="console" class="console">
+                <span class="log-info">歡迎來到修理廠！點擊「叫來下一輛車」開始工作。</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 設定 Tailwind CSS 配置，使用 Inter 字體
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        };
+
+        // --- 遊戲資料結構 ---
+        const CAR_PARTS_DATA = {
+            'Engine': { name: '引擎', problem: 'Worn Spark Plugs', fix: 'Replace Plugs', tool: 'Wrench Set', reward: 150, hint: '加速無力且抖動，怠速不穩。' },
+            'Brakes': { name: '剎車', problem: 'Fluid Leak', fix: 'Bleed Brakes', tool: 'Brake Bleeder', reward: 100, hint: '剎車踏板踩起來軟綿綿的，制動力下降。' },
+            'Tires': { name: '輪胎', problem: 'Punctured Tire', fix: 'Change Tire', tool: 'Jack + Lug Wrench', reward: 50, hint: '行駛中有規律的「砰砰」聲，車身偏向一側。' },
+            'Suspension': { name: '避震器', problem: 'Broken Coil Spring', fix: 'Install Spring', tool: 'Spring Compressor', reward: 200, hint: '車身比平常低，經過顛簸路面時發出刺耳的摩擦聲。' }
+        };
+
+        const PART_NAMES = Object.keys(CAR_PARTS_DATA);
+        
+        // --- 遊戲狀態 ---
+        let game = {
+            money: 500,
+            car: null,
+            selectedTool: 'Diagnose', // 預設選中診斷工具
+            partsToFix: 0,
+            totalParts: PART_NAMES.length,
+            isCarLoaded: false
+        };
+
+        // --- DOM 元素快取 ---
+        const moneyDisplay = document.getElementById('moneyDisplay');
+        const statusDisplay = document.getElementById('statusDisplay');
+        const consoleLog = document.getElementById('console');
+        const toolButtons = document.querySelectorAll('.action-tools button');
+        const partHotspots = document.querySelectorAll('.part-hotspot');
+        const customerComplaintElement = document.getElementById('customerComplaint');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+
+        // --- Gemini API 參數 ---
+        // 🚨 修正本地執行錯誤：如果您在本地運行此檔案，請在此處貼入您的 Gemini API 金鑰。
+        // 在這個開發環境中，金鑰會自動提供，因此在此保持為空字串是為了讓環境能夠覆蓋它。
+        const apiKey = "AIzaSyAR5cuwLzwcK4nExU3oqNmbu2Yp0Y7UwnY"; // 【請將您的 API 金鑰貼在此處】
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+        /**
+         * 以指數退避的方式調用 Gemini API。
+         * @param {object} payload API 請求的 JSON payload。
+         * @param {number} retries 剩餘重試次數。
+         * @returns {Promise<object|null>} API 響應 JSON 或 null。
+         */
+        async function makeApiCall(payload, retries = 3) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429 && i < retries - 1) { // Too Many Requests
+                            const delay = Math.pow(2, i) * 1000;
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            continue;
+                        }
+                        // 記錄錯誤狀態碼，以便除錯
+                        console.error(`API response failed with status: ${response.status}`, await response.text()); 
+                        throw new Error(`API response failed with status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    return result;
+
+                } catch (error) {
+                    console.error("Gemini API call error:", error);
+                    if (i === retries - 1) {
+                        return null;
+                    }
+                    const delay = Math.pow(2, i) * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+            return null;
+        }
+
+        /**
+         * 使用 Gemini API 根據問題生成一個生動的客戶抱怨。
+         * @param {string} problemHint 零件故障的簡短描述。
+         * @returns {Promise<string>} 客戶抱怨的文本。
+         */
+        async function generateCustomerComplaint(problemHint) {
+            const systemPrompt = "您是一位汽車修理廠的接待員。請根據提供的技術問題，寫出一段簡短、生動的客戶抱怨或描述，必須使用繁體中文。內容要有趣、口語化且帶有暗示，但不能直接說出零件名稱。單獨一段即可。";
+            const userQuery = `請根據以下技術問題，撰寫一段客戶抱怨內容："${problemHint}"`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const result = await makeApiCall(payload);
+
+            if (result && result.candidates && result.candidates.length > 0 && result.candidates[0].content?.parts?.[0]?.text) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                // 修正後的錯誤訊息，與截圖保持一致
+                return "抱歉，客戶的口述資料遺失了。請使用診斷儀自行檢查。";
+            }
+        }
+        
+        /**
+         * 使用 Gemini API 根據診斷結果生成專業修理步驟。
+         * @param {string} partName 零件名稱。
+         * @param {string} problemDescription 故障描述。
+         * @returns {Promise<string>} 專業修理步驟文本。
+         */
+        async function generateRepairSteps(partName, problemDescription) {
+            const systemPrompt = "您是一位經驗豐富的汽車技師。請根據提供的零件和故障描述，用繁體中文列出 3 到 4 個專業、簡潔的修復步驟。不要使用編號或符號列表，直接用逗號分隔的句子來描述步驟。";
+            const userQuery = `請為以下故障提供修復步驟：零件 - ${partName}，故障 - ${problemDescription}。`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const result = await makeApiCall(payload);
+
+            if (result && result.candidates && result.candidates.length > 0 && result.candidates[0].content?.parts?.[0]?.text) {
+                return result.candidates[0].content.parts[0].text;
+            } else {
+                // 修正後的錯誤訊息，與截圖保持一致
+                return "無法獲取修理建議，請按照標準步驟操作。";
+            }
+        }
+
+
+        /**
+         * 將訊息輸出到修理日誌 (控制台)。
+         * @param {string} msg 要顯示的訊息。
+         * @param {string} type 訊息類型 ('info', 'success', 'error')。
+         */
+        function logMessage(msg, type = 'info') {
+            const span = document.createElement('span');
+            span.className = `log-${type}`;
+            span.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n`;
+            
+            // 將新訊息加到最前面
+            if (consoleLog.firstChild) {
+                consoleLog.insertBefore(span, consoleLog.firstChild);
+            } else {
+                consoleLog.appendChild(span);
+            }
+            // 限制日誌行數
+            if (consoleLog.children.length > 50) {
+                consoleLog.removeChild(consoleLog.lastChild);
+            }
+        }
+
+        /**
+         * 更新遊戲介面上的金錢和狀態顯示。
+         */
+        function updateUI() {
+            moneyDisplay.textContent = `$${game.money}`;
+            statusDisplay.textContent = game.status;
+
+            // 更新工具按鈕的樣式
+            toolButtons.forEach(btn => {
+                btn.classList.remove('bg-[#00FFFF]', 'text-black', 'font-bold');
+                if (btn.textContent.includes(game.selectedTool) || btn.id === 'toolDiagnose' && game.selectedTool === 'Diagnose') {
+                    // 對應診斷儀的按鈕，其文本內容可能不是 'Diagnose'
+                    if (game.selectedTool === 'Diagnose' && btn.id === 'toolDiagnose') {
+                        btn.classList.add('bg-[#00FFFF]', 'text-black', 'font-bold');
+                    } else if (btn.textContent.includes(game.selectedTool)) {
+                        btn.classList.add('bg-[#00FFFF]', 'text-black', 'font-bold');
+                    }
+                }
+            });
+
+            // 更新零件熱區的視覺狀態
+            partHotspots.forEach(hotspot => {
+                const partName = hotspot.dataset.name;
+                if (!game.car) {
+                    hotspot.setAttribute('data-status', 'hidden');
+                    hotspot.style.display = 'none';
+                    return;
+                }
+                
+                // 忽略後輪胎的熱區，除非是主要零件
+                if (partName === 'Tires-Rear') {
+                     hotspot.style.display = 'flex'; // 視覺上顯示
+                     const frontTireState = game.car['Tires'];
+                     const status = (frontTireState && frontTireState.isFixed) ? 'fixed' : 'broken';
+                     hotspot.setAttribute('data-status', status);
+                     hotspot.style.backgroundColor = status === 'fixed' ? 'rgba(0, 255, 0, 0.4)' : 'rgba(255, 165, 0, 0.5)';
+                     hotspot.style.borderColor = status === 'fixed' ? 'lime' : 'orange';
+                     hotspot.style.boxShadow = status === 'fixed' ? '0 0 10px rgba(0, 255, 0, 0.7)' : '0 0 10px rgba(255, 165, 0, 0.7)';
+                     hotspot.innerHTML = '後輪';
+                     return;
+                }
+
+                hotspot.style.display = 'flex';
+                const part = game.car[partName];
+
+                if (part && part.hasProblem) {
+                    if (part.isFixed) {
+                        hotspot.setAttribute('data-status', 'fixed');
+                        hotspot.innerHTML = CAR_PARTS_DATA[partName].name + '<br>(OK)';
+                    } else if (part.isDiagnosed) {
+                        hotspot.setAttribute('data-status', 'diagnosed');
+                        hotspot.style.backgroundColor = 'rgba(255, 200, 0, 0.6)';
+                        hotspot.style.borderColor = 'yellow';
+                        hotspot.style.boxShadow = '0 0 10px rgba(255, 255, 0, 0.7)';
+                        hotspot.innerHTML = CAR_PARTS_DATA[partName].name + '<br>(?)';
+                    } else {
+                        hotspot.setAttribute('data-status', 'broken');
+                        hotspot.style.backgroundColor = 'rgba(255, 0, 0, 0.4)';
+                        hotspot.style.borderColor = 'red';
+                        hotspot.style.boxShadow = '0 0 10px rgba(255, 0, 0, 0.7)';
+                        hotspot.innerHTML = CAR_PARTS_DATA[partName].name;
+                    }
+                } else if (part && !part.hasProblem) {
+                    // 沒有問題的零件顯示 OK
+                    hotspot.setAttribute('data-status', 'fixed');
+                    hotspot.innerHTML = CAR_PARTS_DATA[partName].name + '<br>(OK)';
+                    hotspot.style.backgroundColor = 'rgba(0, 255, 0, 0.4)';
+                    hotspot.style.borderColor = 'lime';
+                    hotspot.style.boxShadow = '0 0 10px rgba(0, 255, 0, 0.7)';
+                }
+            });
+        }
+
+        /**
+         * 選擇當前的修理工具。
+         * @param {string} toolName 工具名稱。
+         */
+        function setSelectedTool(toolName) {
+            game.selectedTool = toolName;
+            logMessage(`已選擇工具: ${toolName}`, 'info');
+            updateUI();
+        }
+
+        /**
+         * 載入一輛新的故障車。
+         */
+        async function loadNewCar() {
+            if (game.partsToFix > 0 && game.isCarLoaded) {
+                 logMessage("請先完成當前車輛的修理！", 'error');
+                 return;
+            }
+
+            game.car = {};
+            game.partsToFix = 0;
+            game.isCarLoaded = true;
+            customerComplaintElement.textContent = "正在生成客戶抱怨細節...";
+            loadingIndicator.classList.remove('hidden');
+
+            
+            PART_NAMES.forEach(part => {
+                // 模擬 75% 的機率出現故障
+                if (Math.random() < 0.75) {
+                    game.car[part] = {
+                        hasProblem: true,
+                        isDiagnosed: false,
+                        isFixed: false,
+                        problemDescription: CAR_PARTS_DATA[part].problem,
+                        requiredTool: CAR_PARTS_DATA[part].tool,
+                        partDisplayName: CAR_PARTS_DATA[part].name,
+                        problemHint: CAR_PARTS_DATA[part].hint, // 供 LLM 使用的線索
+                        repairSteps: null // 新增：用於儲存 LLM 生成的修理步驟
+                    };
+                    game.partsToFix++;
+                } else {
+                     game.car[part] = { hasProblem: false, isFixed: true, partDisplayName: CAR_PARTS_DATA[part].name };
+                }
+            });
+
+            if (game.partsToFix === 0) {
+                // 如果隨機到沒有故障，強制其中一個故障
+                const forcedProblemPart = PART_NAMES[Math.floor(Math.random() * PART_NAMES.length)];
+                game.car[forcedProblemPart] = {
+                    hasProblem: true,
+                    isDiagnosed: false,
+                    isFixed: false,
+                    problemDescription: CAR_PARTS_DATA[forcedProblemPart].problem,
+                    requiredTool: CAR_PARTS_DATA[forcedProblemPart].tool,
+                    partDisplayName: CAR_PARTS_DATA[forcedProblemPart].name,
+                    problemHint: CAR_PARTS_DATA[forcedProblemPart].hint,
+                    repairSteps: null
+                };
+                game.partsToFix = 1;
+            }
+
+            // --- LLM 呼叫：生成客戶抱怨 ---
+            if (game.partsToFix > 0) {
+                // 找出所有故障零件中，第一個有問題的零件的線索 (LLM 只需一個輸入來建立故事)
+                const brokenPartKey = Object.keys(game.car).find(key => game.car[key].hasProblem);
+                const partData = game.car[brokenPartKey];
+                
+                const complaintText = await generateCustomerComplaint(partData.problemHint);
+                customerComplaintElement.textContent = complaintText;
+                loadingIndicator.classList.add('hidden');
+            } else {
+                 customerComplaintElement.textContent = "這輛車沒問題，客戶只是來問路的。";
+                 loadingIndicator.classList.add('hidden');
+            }
+
+            game.status = `新車到達！有 ${game.partsToFix} 個待修零件。`;
+            logMessage(game.status, 'info');
+            setSelectedTool('Diagnose');
+            updateUI();
+        }
+
+        /**
+         * 處理零件點擊事件。
+         * @param {string} partName 被點擊的零件名稱 (e.g., 'Engine')。
+         */
+        async function handlePartClick(partName) { 
+            if (!game.isCarLoaded) {
+                logMessage("請先點擊「叫來下一輛車」！", 'error');
+                return;
+            }
+            
+            // 忽略後輪胎的視覺點擊，除非是實際的 TIRE 零件
+            if (partName === 'Tires-Rear') {
+                 partName = 'Tires'; // 將後輪點擊導向主要 TIRE 邏輯
+            }
+
+            const part = game.car[partName];
+            
+            if (!part || !part.hasProblem) {
+                logMessage(`${CAR_PARTS_DATA[partName].name} 看起來沒問題。`, 'info');
+                return;
+            }
+
+            if (part.isFixed) {
+                logMessage(`${part.partDisplayName} 已修復完成。`, 'success');
+                return;
+            }
+
+            if (game.selectedTool === 'Diagnose') {
+                if (!part.isDiagnosed) {
+                    part.isDiagnosed = true;
+                    logMessage(`✅ 診斷完成：${part.partDisplayName} 故障：${part.problemDescription}。`, 'info');
+                    logMessage(`🛠️ 需要工具：${part.requiredTool}。`, 'info');
+                    game.status = `診斷中...`;
+                    
+                    // --- LLM 呼叫：生成專業修理步驟 ---
+                    logMessage(`⚙️ 正在向技術資料庫請求專業修理建議...`, 'info');
+                    const partData = CAR_PARTS_DATA[partName];
+                    const steps = await generateRepairSteps(partData.name, partData.problem);
+                    
+                    // 儲存步驟並顯示
+                    part.repairSteps = steps; 
+                    logMessage(`💡 專業修理建議：${steps}`, 'info');
+                    // ------------------------------------
+
+                } else {
+                    logMessage(`${part.partDisplayName} 已診斷過。需要 ${part.requiredTool} 進行修理。`, 'info');
+                    // 如果已診斷，重新顯示建議
+                    if (part.repairSteps) {
+                         logMessage(`💡 專業修理建議：${part.repairSteps}`, 'info');
+                    }
+                }
+            } else {
+                // 嘗試修理
+                if (!part.isDiagnosed) {
+                    logMessage(`⚠️ 必須先使用「診斷儀」檢查 ${part.partDisplayName} 的故障！`, 'error');
+                    return;
+                }
+
+                if (game.selectedTool === part.requiredTool) {
+                    // 修理成功
+                    part.isFixed = true;
+                    game.partsToFix--;
+                    const reward = CAR_PARTS_DATA[partName].reward;
+                    game.money += reward;
+                    
+                    logMessage(`🎉 修理成功！ ${part.partDisplayName} (${part.problemDescription}) 已修復。獲得 $${reward}！`, 'success');
+                    
+                    checkCarCompletion();
+                } else {
+                    // 工具錯誤
+                    logMessage(`❌ 工具錯誤！修理 ${part.partDisplayName} 需要 ${part.requiredTool}，但您使用了 ${game.selectedTool}。`, 'error');
+                }
+            }
+
+            updateUI();
+        }
+
+        /**
+         * 檢查車輛是否完全修復。
+         */
+        function checkCarCompletion() {
+            if (game.partsToFix === 0) {
+                const totalReward = PART_NAMES.reduce((sum, partName) => {
+                    // 只有在 car[partName] 存在且 'hasProblem' 為 true 時才計算獎勵
+                    const part = game.car[partName];
+                    if (part && part.hasProblem) {
+                        return sum + CAR_PARTS_DATA[partName].reward;
+                    }
+                    return sum;
+                }, 0);
+                
+                game.status = "🌟 車輛已完美修復！點擊「叫來下一輛車」繼續。";
+                game.isCarLoaded = false;
+                customerComplaintElement.textContent = "車輛已完美修復並交車。";
+                logMessage(`恭喜！這輛車已完美修復並交車。總共賺取 $${totalReward}！`, 'success');
+                logMessage(`當前總資產: $${game.money}`, 'success');
+            }
+        }
+
+        // --- 遊戲初始化 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // 初始化 UI
+            updateUI();
+            logMessage("點擊「叫來下一輛車」開始您的汽車修理師生涯！", 'info');
+            
+            // 確保零件熱區在開始時隱藏
+            partHotspots.forEach(hotspot => {
+                 // 初始時顯示樣式為 flex，但在 updateUI 中會根據 game.car 狀態調整
+                 hotspot.style.display = 'none'; 
+                 hotspot.style.pointerEvents = 'auto'; // 保持可點擊
+            });
+
+            // 確保工具按鈕的初始選擇狀態
+            setSelectedTool('Diagnose');
+        });
+
+    </script>
+
+</body>
+</html>
